@@ -17,7 +17,7 @@ Configure uma ou ambas as chaves como **Secrets do backend** no Lovable Cloud (C
 | `GEMINI_API_KEY` | Chave da API Google Gemini |
 | `OPENAI_API_KEY` | Chave da API OpenAI |
 
-Opcionalmente, configure `GEMINI_MODEL` e `OPENAI_MODEL` no ambiente do servidor. Os padrões são `gemini-2.5-flash` e `gpt-4.1-mini`.
+Opcionalmente, configure `GEMINI_MODEL` e `OPENAI_MODEL` no ambiente do servidor. Os padrões são `gemini-3.1-flash-lite` e `gpt-4.1-mini`.
 
 **Importante:** não coloque essas chaves em `.env` versionado, no código do frontend, no Local Storage ou em variáveis com prefixo `VITE_`. Não envie chaves pelo chat ou por commits. As chaves devem ser inseridas diretamente no gerenciador de Secrets do provedor de hospedagem.
 
