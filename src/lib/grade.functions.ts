@@ -1,10 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { modelSchema } from "./ai-models";
 import { parseReading, reconcileReadings } from "./answer-reading";
 
 const Input = z.object({
   image: z.string().startsWith("data:image/").max(12_000_000),
   total: z.number().int().min(1).max(20),
+  model: modelSchema.default("openai/gpt-6-astra"),
 });
 
 export const readAnswerSheet = createServerFn({ method: "POST" })
@@ -13,7 +15,7 @@ export const readAnswerSheet = createServerFn({ method: "POST" })
     const { generateResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
     const once = async (verification: boolean) => {
       const res = await generateResponse({
-        model: "openai/gpt-6-astra",
+        model: data.model,
         reasoning: { effort: "low" },
         input: [
           {

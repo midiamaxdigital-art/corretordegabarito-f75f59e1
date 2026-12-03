@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { CloudSync } from "@/components/CloudSync";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AI_MODELS, modelSchema } from "@/lib/ai-models";
 import { readAnswerSheet } from "@/lib/grade.functions";
 import { score, type Question } from "@/lib/scoring";
 
@@ -78,6 +79,7 @@ function Index() {
   const camRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const read = useServerFn(readAnswerSheet);
+  const [model, setModel] = useStored("ai-model", () => "openai/gpt-6-astra" as const, modelSchema);
 
   const active = questions.slice(0, total);
   const keyReady = active.every((q) => q.key);
@@ -98,7 +100,7 @@ function Index() {
     try {
       const data = await compress(f);
       setImage(data);
-      const r = await read({ data: { image: data, total } });
+      const r = await read({ data: { image: data, total, model } });
       setAnswers(r.answers);
       setStudent(r.student);
       setDoubtful(r.doubtful);
@@ -170,6 +172,12 @@ function Index() {
           {!keyReady && (
             <div className="rounded-lg border border-accent bg-accent/30 p-3 text-sm">Preencha as respostas certas na aba <b>Gabarito e pontos</b> antes de corrigir.</div>
           )}
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">Modelo de IA:</span>
+            <select value={model} disabled={loading} onChange={(e) => setModel(modelSchema.parse(e.target.value))} className="rounded-md border bg-card px-2 py-1.5 text-foreground">
+              {AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          </label>
           <div className="grid grid-cols-2 gap-3">
             <Button size="lg" className="h-20 text-base" disabled={loading || !keyReady} onClick={() => camRef.current?.click()}><Camera className="mr-2" />Tirar foto</Button>
             <Button size="lg" variant="secondary" className="h-20 text-base" disabled={loading || !keyReady} onClick={() => fileRef.current?.click()}><ImageUp className="mr-2" />Enviar foto</Button>
