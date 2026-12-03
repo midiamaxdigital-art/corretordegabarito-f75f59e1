@@ -1,11 +1,22 @@
 import { z } from "zod";
 
+const readingSchema = (total: number) => z.object({
+  student: z.string().max(200),
+  answers: z.string().regex(new RegExp(`^[ABCDE-]{${total}}$`)),
+  doubtful: z.array(z.number().int().min(1).max(total)).max(total),
+}).strict();
+
 export function parseReading(text: string, total: number) {
-  return z.object({
-    student: z.string().max(200),
-    answers: z.string().regex(new RegExp(`^[ABCDE-]{${total}}$`)),
-    doubtful: z.array(z.number().int().min(1).max(total)).max(total),
-  }).strict().parse(JSON.parse(text));
+  return readingSchema(total).parse(JSON.parse(text));
+}
+
+/** Converte a numeração 1-based solicitada à IA para índices 0-based da interface. */
+export function toUiReading(text: string, total: number) {
+  const reading = parseReading(text, total);
+  return {
+    ...reading,
+    doubtful: [...new Set(reading.doubtful.map((question) => question - 1))].sort((a, b) => a - b),
+  };
 }
 
 export function reconcileReadings(a: ReturnType<typeof parseReading>, b: ReturnType<typeof parseReading>) {
