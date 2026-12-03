@@ -158,7 +158,7 @@ function Index() {
           <ThemeToggle />
         </div>
         <h1 className="text-4xl font-extrabold text-primary md:text-5xl">Gabaritos corrigidos em segundos</h1>
-        <p className="mt-2 text-muted-foreground">Defina o gabarito, fotografe as respostas e a IA corrige com dupla verificação.</p>
+        <p className="mt-2 text-muted-foreground">Defina o gabarito, fotografe as respostas e a IA corrige e sinaliza respostas incertas para conferência.</p>
       </header>
 
       <Tabs defaultValue="corrigir">
