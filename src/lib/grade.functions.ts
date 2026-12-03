@@ -1,13 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { providerSchema } from "./ai-models";
-import { parseReading } from "./answer-reading";
+import { toUiReading } from "./answer-reading";
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite";
 const DEFAULT_OPENAI_MODEL = "gpt-4.1-mini";
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 const Input = z.object({
-  image: z.string().regex(/^data:image\/(?:jpeg|png|webp);base64,/).max(12_000_000),
+  image: z.string().min(40).max(12_000_000).regex(/^data:image\/(?:jpeg|png|webp);base64,/),
   total: z.number().int().min(1).max(20),
   provider: providerSchema.default("gemini"),
 });
@@ -19,10 +20,7 @@ const responseSchema = {
   properties: {
     student: { type: "string" },
     answers: { type: "string" },
-    doubtful: {
-      type: "array",
-      items: { type: "integer" },
-    },
+    doubtful: { type: "array", items: { type: "integer" } },
   },
 };
 
@@ -31,43 +29,31 @@ function getPrompt(total: number) {
 }
 
 function imageParts(dataUrl: string) {
-  const match = /^data:(image\/(?:jpeg|png|webp));base64,([\s\S]+)$/.exec(dataUrl);
-  if (!match) throw new Error("Imagem inválida. Envie uma foto JPG, PNG ou WebP.");
-  return { mimeType: match[1], base64: match[2] };
-}
-
-function toUiReading(text: string, total: number) {
-  const reading = parseReading(text, total);
-  // O prompt pede números de questões começando em 1; a interface usa índices começando em 0.
-  return {
-    ...reading,
-    doubtful: [...new Set(reading.doubtful.map((question) => question - 1))].sort((a, b) => a - b),
-  };
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+  if (!match || match[2].length % 4 !== 0) {
+    throw new Error("Imagem inválida. Envie uma foto JPG, PNG ou WebP.");
+  }
+  const base64 = match[2];
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  const byteLength = (base64.length / 4) * 3 - padding;
+  if (byteLength <= 0 || byteLength > MAX_IMAGE_BYTES) {
+    throw new Error("A imagem deve ter no máximo 8 MB. Envie uma foto menor.");
+  }
+  return { mimeType: match[1], base64 };
 }
 
 async function readWithGemini(image: string, total: number) {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("Google Gemini não está configurado. Adicione GEMINI_API_KEY aos Secrets do backend.");
-  }
+  if (!apiKey) throw new Error("Google Gemini não está configurado. Adicione GEMINI_API_KEY aos Secrets do backend.");
   const model = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
   const imageData = imageParts(image);
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
-        contents: [{
-          role: "user",
-          parts: [
-            { text: getPrompt(total) },
-            { inlineData: { mimeType: imageData.mimeType, data: imageData.base64 } },
-          ],
-        }],
+        contents: [{ role: "user", parts: [{ text: getPrompt(total) }, { inlineData: { mimeType: imageData.mimeType, data: imageData.base64 } }] }],
         generationConfig: {
           responseMimeType: "application/json",
           responseSchema: {
@@ -84,35 +70,28 @@ async function readWithGemini(image: string, total: number) {
       signal: AbortSignal.timeout(60_000),
     },
   );
-
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = payload?.error?.message || "Falha ao consultar o Google Gemini.";
     if (response.status === 401 || response.status === 403) throw new Error("A chave do Google Gemini é inválida ou não tem permissão. Confira GEMINI_API_KEY.");
     if (response.status === 429) throw new Error("Limite do Google Gemini atingido. Confira sua cota e faturamento no Google AI Studio.");
+    if (response.status >= 500) throw new Error("O serviço Google Gemini está instável. Tente novamente em alguns minutos.");
     if (response.status === 400) throw new Error(`Google Gemini recusou a solicitação: ${message}`);
     throw new Error(`Erro do Google Gemini (${response.status}): ${message}`);
   }
-
-  const text = payload?.candidates?.[0]?.content?.parts
-    ?.map((part: { text?: string }) => part.text ?? "")
-    .join("") ?? "";
+  const text = payload?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("") ?? "";
   if (!text) throw new Error("O Google Gemini não retornou uma leitura. Tente uma foto mais nítida.");
   return toUiReading(text, total);
 }
 
 async function readWithOpenAI(image: string, total: number) {
   const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    throw new Error("OpenAI não está configurada. Adicione OPENAI_API_KEY aos Secrets do backend.");
-  }
+  if (!apiKey) throw new Error("OpenAI não está configurada. Adicione OPENAI_API_KEY aos Secrets do backend.");
   const model = process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL;
+  imageParts(image);
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
       model,
       input: [{
@@ -132,10 +111,7 @@ async function readWithOpenAI(image: string, total: number) {
             properties: {
               student: { type: "string" },
               answers: { type: "string", pattern: `^[ABCDE-]{${total}}$` },
-              doubtful: {
-                type: "array",
-                items: { type: "integer", minimum: 1, maximum: total },
-              },
+              doubtful: { type: "array", items: { type: "integer", minimum: 1, maximum: total } },
             },
           },
         },
@@ -143,16 +119,15 @@ async function readWithOpenAI(image: string, total: number) {
     }),
     signal: AbortSignal.timeout(60_000),
   });
-
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = payload?.error?.message || "Falha ao consultar a OpenAI.";
     if (response.status === 401 || response.status === 403) throw new Error("A chave da OpenAI é inválida ou não tem permissão. Confira OPENAI_API_KEY.");
     if (response.status === 429) throw new Error("Limite da OpenAI atingido. Confira sua cota e faturamento na plataforma OpenAI.");
+    if (response.status >= 500) throw new Error("O serviço da OpenAI está instável. Tente novamente em alguns minutos.");
     if (response.status === 400) throw new Error(`A OpenAI recusou a solicitação: ${message}`);
     throw new Error(`Erro da OpenAI (${response.status}): ${message}`);
   }
-
   const text = payload?.output
     ?.filter((item: { type?: string }) => item.type === "message")
     .flatMap((item: { content?: { type?: string; text?: string }[] }) => item.content ?? [])
@@ -174,7 +149,7 @@ export const readAnswerSheet = createServerFn({ method: "POST" })
       if (error instanceof z.ZodError || error instanceof SyntaxError) {
         throw new Error("A IA não retornou respostas em formato válido. Tente uma foto mais nítida.");
       }
-      if (error instanceof Error && error.name === "TimeoutError") {
+      if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
         throw new Error("A leitura demorou demais. Tente novamente com uma foto menor ou mais nítida.");
       }
       console.error("[Correção de gabarito] Falha na leitura:", error);
