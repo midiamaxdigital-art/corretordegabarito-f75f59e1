@@ -3,7 +3,7 @@ import { z } from "zod";
 import { providerSchema } from "./ai-models";
 import { parseReading } from "./answer-reading";
 
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite";
 const DEFAULT_OPENAI_MODEL = "gpt-4.1-mini";
 
 const Input = z.object({
@@ -34,6 +34,15 @@ function imageParts(dataUrl: string) {
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([\s\S]+)$/.exec(dataUrl);
   if (!match) throw new Error("Imagem inválida. Envie uma foto JPG, PNG ou WebP.");
   return { mimeType: match[1], base64: match[2] };
+}
+
+function toUiReading(text: string, total: number) {
+  const reading = parseReading(text, total);
+  // O prompt pede números de questões começando em 1; a interface usa índices começando em 0.
+  return {
+    ...reading,
+    doubtful: [...new Set(reading.doubtful.map((question) => question - 1))].sort((a, b) => a - b),
+  };
 }
 
 async function readWithGemini(image: string, total: number) {
@@ -89,7 +98,7 @@ async function readWithGemini(image: string, total: number) {
     ?.map((part: { text?: string }) => part.text ?? "")
     .join("") ?? "";
   if (!text) throw new Error("O Google Gemini não retornou uma leitura. Tente uma foto mais nítida.");
-  return parseReading(text, total);
+  return toUiReading(text, total);
 }
 
 async function readWithOpenAI(image: string, total: number) {
@@ -151,7 +160,7 @@ async function readWithOpenAI(image: string, total: number) {
     .map((part: { text?: string }) => part.text ?? "")
     .join("") ?? payload?.output_text ?? "";
   if (!text) throw new Error("A OpenAI não retornou uma leitura. Tente uma foto mais nítida.");
-  return parseReading(text, total);
+  return toUiReading(text, total);
 }
 
 export const readAnswerSheet = createServerFn({ method: "POST" })
