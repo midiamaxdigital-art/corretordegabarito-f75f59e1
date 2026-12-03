@@ -79,7 +79,7 @@ function Index() {
   const camRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const read = useServerFn(readAnswerSheet);
-  const [model, setModel] = useStored("ai-model", () => "openai/gpt-6-astra" as const, modelSchema);
+  const [model, setModel] = useStored("ai-model", () => "google/gemini-3.1-flash-lite" as const, modelSchema);
 
   const active = questions.slice(0, total);
   const keyReady = active.every((q) => q.key);
