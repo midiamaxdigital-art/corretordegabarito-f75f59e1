@@ -174,8 +174,8 @@ function Index() {
           )}
           <label className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">Provedor de IA:</span>
-            <select value={model} disabled={loading} onChange={(e) => setModel(modelSchema.parse(e.target.value))} className="rounded-md border bg-card px-2 py-1.5 text-foreground">
-              {AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            <select value={provider} disabled={loading} onChange={(e) => setProvider(providerSchema.parse(e.target.value))} className="rounded-md border bg-card px-2 py-1.5 text-foreground"> setModel(modelSchema.parse(e.target.value))} className="rounded-md border bg-card px-2 py-1.5 text-foreground">
+              {AI_PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
           </label>
           <div className="grid grid-cols-2 gap-3">
